@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "examples/bloated_system_prompt.md",
+  "banned_phrases": [
+    "delve",
+    "certainly",
+    "seamless",
+    "elevate",
+    "game-changer",
+    "unfortunately"
+  ],
+  "required_phrases": [
+    "order"
+  ],
+  "formats": [
+    "plain_text",
+    "json"
+  ],
+  "max_words": 80,
+  "max_exclamations": 0,
+  "no_emoji": true,
+  "max_em_dashes": 1
+}
