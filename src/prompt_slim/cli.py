@@ -176,6 +176,9 @@ def build_check_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "trim":
+        from .trim import run_trim
+        return run_trim(argv[1:])
     if argv and argv[0] == "check":
         return _run_check(build_check_parser().parse_args(argv[1:]))
     parser = build_parser()

@@ -167,6 +167,22 @@ examples/lean_system_prompt.md
 
 You can pass several files, a directory (scans `.txt`, `.md`, `.prompt` files recursively), or `-` for stdin.
 
+### Create a trimmed copy
+
+```bash
+prompt-slim trim examples/bloated_system_prompt.md --diff
+prompt-slim trim system_prompt.md --output system_prompt.trimmed.md
+cat system_prompt.md | prompt-slim trim -
+```
+
+The `trim` command removes exact duplicate instructions within the same section and standalone ritual phrases such as "Take a deep breath." It keeps the first occurrence and prints the trimmed prompt to standard output, with a summary of removed instructions and estimated token savings on standard error.
+
+- **--keep-rituals** removes only duplicates.
+- **--near-duplicates** also removes duplicates that differ only by optional words such as "please", "always", or "you should".
+- Code blocks, YAML front matter, comments, quotations, tables, and parent list items are preserved.
+- Contradictions and mixed sentences containing useful information are left for manual review.
+- Existing output files require **--force**. The input file is never overwritten.
+
 ### 2. Extract enforceable rules
 
 ```bash
