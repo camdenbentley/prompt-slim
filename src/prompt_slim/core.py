@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field, asdict
-from typing import Iterable
+from typing import Iterable, Optional
 
 SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 SEVERITY_WEIGHT = {"error": 12, "warning": 5, "info": 1}
@@ -305,10 +305,10 @@ def _check_duplicates(units: list[Unit], threshold: float = 0.7) -> list[Finding
     return out
 
 
-def _check_contradictions(units: list[Unit]) -> list[Finding]:
+def _check_contradictions(units: list[Unit], extra: Optional[list] = None) -> list[Finding]:
     out: list[Finding] = []
     seen: set[tuple[int, int, str]] = set()
-    for pa, pb, label in CONTRADICTION_PAIRS:
+    for pa, pb, label in list(CONTRADICTION_PAIRS) + list(extra or []):
         ra, rb = re.compile(pa, re.I), re.compile(pb, re.I)
         a_hits = [u for u in units if ra.search(u.text) and not rb.search(u.text)]
         b_hits = [u for u in units if rb.search(u.text)]
@@ -601,13 +601,56 @@ def check_output(output: str, cfg: dict) -> list[Violation]:
 
 # ---------------------------------------------------------------- driver
 
-def analyze(text: str, path: str = "<stdin>", max_tokens: int = 800) -> Report:
+def _custom_findings(units: list[Unit], findings: list[Finding], config) -> list[Finding]:
+    from .config import phrase_regex
+
+    allowed = {" ".join(p.casefold().split()) for p in config.allowed_phrases}
+
+    def normalized(s: str) -> str:
+        return " ".join(s.casefold().split())
+
+    result = []
+    for f in findings:
+        suppressed = False
+        if f.code in ("PS004", "PS005"):
+            prefix, sep, phrase = f.message.partition(': "')
+            if sep and phrase.endswith('".') and normalized(phrase[:-2]) in allowed:
+                suppressed = True
+        if not suppressed:
+            result.append(f)
+
+    existing = {(f.code, f.line, f.excerpt) for f in result}
+    categories = (
+        ("PS004", "warning", "Vague instruction", config.vague_phrases,
+         "Replace this custom vague phrase with a specific instruction."),
+        ("PS005", "info", "Ritual/legacy phrasing", config.ritual_phrases,
+         "Review whether this custom ritual phrase is still needed."),
+    )
+    for code, severity, label, phrases, hint in categories:
+        patterns = [re.compile(phrase_regex(p), re.I) for p in phrases]
+        for u in units:
+            for rx in patterns:
+                m = rx.search(u.text)
+                if m and normalized(m.group(0)) not in allowed:
+                    key = (code, u.line, _excerpt(u.text))
+                    if key not in existing:
+                        result.append(Finding(code, severity, u.line,
+                            f'{label}: "{m.group(0).strip()}".', hint, _excerpt(u.text)))
+                        existing.add(key)
+                        break
+    return result
+
+
+def analyze(text: str, path: str = "<stdin>", max_tokens: int = 800, config=None) -> Report:
     units = split_units(text)
     findings: list[Finding] = []
     findings += _check_length(text, max_tokens)
     findings += _check_duplicates(units)
-    findings += _dedupe_contradictions(_check_contradictions(units))
+    findings += _dedupe_contradictions(
+        _check_contradictions(units, config.contradictions if config is not None else None))
     findings += _check_patterns(units)
+    if config is not None:
+        findings = _custom_findings(units, findings, config)
     findings += _check_negative_share(units)
     rules = extract_rules(units)
     for r in rules:

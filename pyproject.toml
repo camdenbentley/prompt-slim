@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prompt-slim"
-version = "0.1.0"
+version = "0.2.0"
 description = "Audit LLM prompts for bloat, duplicates, contradictions and vague rules, and move enforceable rules into deterministic output checks."
 readme = "README.md"
 license = { text = "MIT" }

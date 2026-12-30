@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import html
 import json
 import sys
@@ -122,7 +123,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("paths", nargs="*", help="Prompt files, directories, or '-' for stdin.")
     p.add_argument("--format", choices=["text", "json", "markdown", "html"], default="text", help="Report format (default: text).")
     p.add_argument("--report", metavar="FILE", help="Write the report to FILE instead of stdout.")
-    p.add_argument("--max-tokens", type=int, default=800, help="Length threshold for PS001 (default: 800 estimated tokens).")
+    cfg = p.add_mutually_exclusive_group()
+    cfg.add_argument("--config", metavar="FILE", help="Load project settings and custom phrases from a JSON or TOML file.")
+    cfg.add_argument("--no-config", action="store_true", help="Do not load .prompt-slim.json or .prompt-slim.toml from the current directory.")
+    p.add_argument("--max-tokens", type=int, default=None, help="Length threshold for PS001 (default: 800 estimated tokens).")
     p.add_argument("--min-score", type=int, default=None, help="Exit 1 if any file scores below this (0-100).")
     p.add_argument("--strict", action="store_true", help="Exit 1 on warnings as well as errors.")
     p.add_argument("--ignore", default="", metavar="CODES", help="Comma-separated codes to hide, e.g. PS005,PS007.")
@@ -198,7 +202,23 @@ def main(argv: list[str] | None = None) -> int:
     if not files:
         print("prompt-slim: no prompt files found", file=sys.stderr)
         return 2
-    ignore = {c.strip().upper() for c in args.ignore.split(",") if c.strip()}
+    from .config import load_config
+    try:
+        settings = load_config(args.config, disabled=args.no_config)
+    except ValueError as exc:
+        print(f"prompt-slim: {exc}", file=sys.stderr)
+        return 2
+    max_tokens = args.max_tokens if args.max_tokens is not None else settings.max_tokens
+    min_score = args.min_score if args.min_score is not None else settings.min_score
+    strict = args.strict or settings.strict
+    ignore = set(settings.ignore) | {c.strip().upper() for c in args.ignore.split(",") if c.strip()}
+    if settings.path:
+        for dest in (args.report, args.extract_rules):
+            if dest:
+                a, b = Path(dest), Path(settings.path)
+                if a.resolve() == b.resolve() or (a.exists() and b.exists() and os.path.samefile(a, b)):
+                    print(f"prompt-slim: {dest}: refusing to overwrite the configuration file", file=sys.stderr)
+                    return 2
     reports: list[Report] = []
     for f in files:
         try:
@@ -206,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, UnicodeDecodeError) as e:
             print(f"prompt-slim: cannot read {f}: {e}", file=sys.stderr)
             return 2
-        rep = analyze(text, f, max_tokens=args.max_tokens)
+        rep = analyze(text, f, max_tokens=max_tokens, config=settings)
         if ignore:
             rep.findings = [x for x in rep.findings if x.code not in ignore]
         reports.append(rep)
@@ -233,9 +253,9 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(out)
 
     severities = {f.severity for r in reports for f in r.findings}
-    if "error" in severities or (args.strict and "warning" in severities):
+    if "error" in severities or (strict and "warning" in severities):
         return 1
-    if args.min_score is not None and any(r.score < args.min_score for r in reports):
+    if min_score is not None and any(r.score < min_score for r in reports):
         return 1
     return 0
 

@@ -243,6 +243,29 @@ prompt-slim prompts/ --format html --report report.html
 prompt-slim system_prompt.md --format json
 ```
 
+## Configuration
+
+Create **.prompt-slim.json** in the current working directory to share settings across a project. Use **--config FILE** to select another file, or **--no-config** to disable configuration.
+
+```json
+{
+  "max_tokens": 600,
+  "min_score": 70,
+  "strict": false,
+  "ignore": ["PS009"],
+  "vague_phrases": ["write like a human", "sois clair"],
+  "ritual_phrases": ["imagine you are in a competition"],
+  "allowed_phrases": ["as needed"],
+  "contradictions": [
+    {"first": "use tables", "second": "avoid tables", "label": "tables vs. no tables"}
+  ]
+}
+```
+
+All fields are optional, and custom phrases are matched literally and case-insensitively. **vague_phrases** add PS004 findings, **ritual_phrases** add PS005 findings, and **allowed_phrases** suppress PS004 or PS005 findings for the exact phrases they match. Custom **contradictions** add PS003 checks. The **trim** command also uses custom ritual phrases and allowed phrases.
+
+**.prompt-slim.toml** is supported on Python 3.11 and later with the same keys. Use JSON for compatibility with Python 3.9 and 3.10. Explicit command-line values for **--max-tokens** and **--min-score** override the file, **--strict** enables strict mode, and **--ignore** adds to the configured list. As with the command-line option, hiding findings affects the displayed report but does not change the calculated score.
+
 ## Checks
 
 | Code | Severity | What it flags |
@@ -275,6 +298,8 @@ Extractable rules: `banned_phrase`, `required_phrase`, `max_words`, `max_chars`,
 | `--ignore CODES` | Hide codes, e.g. `PS005,PS007` |
 | `--quiet` | Hide info findings in text output |
 | `--extract-rules FILE` | Write extracted output rules as JSON |
+| `--config FILE` | Load JSON or TOML project configuration |
+| `--no-config` | Ignore the default configuration file |
 | `--list-codes` | List check codes |
 | `--no-color` | Disable ANSI colors |
 | `--version` | Print version |

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-29
+
+- Add JSON and TOML project configuration for thresholds, ignored checks, custom vague and ritual phrases, allowed phrases, and custom contradictions.
 
 - Add `prompt-slim trim` to create a separate trimmed prompt or preview a diff, removing duplicate instructions and standalone ritual phrases.
 

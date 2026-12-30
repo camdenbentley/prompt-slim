@@ -80,8 +80,10 @@ def _split_bytes_lines(text: str) -> list[tuple[str, str]]:
     return result
 
 
-def trim(text: str, remove_rituals: bool = True, near_duplicates: bool = False) -> TrimResult:
+def trim(text: str, remove_rituals: bool = True, near_duplicates: bool = False, config=None) -> TrimResult:
     lines = _split_bytes_lines(text)
+    custom_rituals = {_key(p) for p in config.ritual_phrases} if config is not None else set()
+    allowed = {_key(p) for p in config.allowed_phrases} if config is not None else set()
     changes: list[Change] = []
     kept: dict[tuple[int, str], int] = {}
     retained: list[tuple[int, str, int]] = []
@@ -169,7 +171,9 @@ def trim(text: str, remove_rituals: bool = True, near_duplicates: bool = False) 
                 removed.append(index)
                 continue
             ritual = _key(unit)
-            if remove_rituals and any(p.fullmatch(ritual) for p in _RITUALS):
+            if remove_rituals and ritual not in allowed and (
+                ritual in custom_rituals or any(p.fullmatch(ritual) for p in _RITUALS)
+            ):
                 changes.append(Change(lineno, "ritual", unit))
                 removed.append(index)
                 continue
@@ -210,6 +214,9 @@ def run_trim(argv: list[str]) -> int:
                    help="Also remove duplicates that differ only in optional words such as 'please' or 'always'.")
     p.add_argument("--force", action="store_true", help="Overwrite an existing output file, never the input.")
     p.add_argument("--quiet", action="store_true", help="Hide the savings summary on stderr.")
+    cfg = p.add_mutually_exclusive_group()
+    cfg.add_argument("--config", metavar="FILE", help="Load custom and allowed phrases from a configuration file.")
+    cfg.add_argument("--no-config", action="store_true", help="Do not load the default configuration file.")
     args = p.parse_args(argv)
     if args.diff and args.output:
         p.error("--diff and --output cannot be used together")
@@ -219,7 +226,10 @@ def run_trim(argv: list[str]) -> int:
         else:
             with Path(args.path).open("r", encoding="utf-8-sig", newline="") as f:
                 source = f.read()
-        result = trim(source, remove_rituals=not args.keep_rituals, near_duplicates=args.near_duplicates)
+        from .config import load_config
+        settings = load_config(args.config, disabled=args.no_config)
+        result = trim(source, remove_rituals=not args.keep_rituals, near_duplicates=args.near_duplicates,
+                      config=settings)
         if args.diff:
             diff = difflib.unified_diff(
                 source.splitlines(keepends=True), result.text.splitlines(keepends=True),
@@ -234,6 +244,8 @@ def run_trim(argv: list[str]) -> int:
             dest = Path(args.output)
             if args.path != "-" and _same(dest, Path(args.path)):
                 raise ValueError(f"{dest}: refusing to overwrite the input prompt")
+            if settings.path and _same(dest, Path(settings.path)):
+                raise ValueError(f"{dest}: refusing to overwrite the configuration file")
             if dest.is_symlink():
                 raise ValueError(f"{dest}: refusing to write through a symbolic link")
             if dest.exists() and not args.force:
